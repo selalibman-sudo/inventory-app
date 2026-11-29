@@ -21,7 +21,8 @@ const SH = {
   LOG: 'יומן_שליחות',
   VEG: 'ירקות',
   VEG_ORDERS: 'הזמנות_ירקות',
-  PHOTOS: 'תמונות'
+  PHOTOS: 'תמונות',
+  NOTES: 'הערות'
 };
 
 const WAREHOUSES = [
@@ -38,7 +39,8 @@ const HEADERS = {
   LOG: ['מזהה שליחה', 'זמן', 'סוג'],
   VEG: ['ספק', 'פריט', 'יחידה (יחיד)', 'יחידה (רבים)'],
   VEG_ORDERS: ['תאריך ושעה', 'ספק', 'פריט', 'כמות', 'יחידה', 'מזהה שליחה'],
-  PHOTOS: ['מק"ט', 'תמונה (base64)', 'עודכן']
+  PHOTOS: ['מק"ט', 'תמונה (base64)', 'עודכן'],
+  NOTES: ['תאריך ושעה', 'מק"ט', 'שם מוצר', 'הערה']
 };
 
 // ===== הקמה (מריצים פעם אחת) =====
@@ -84,10 +86,10 @@ function doGet(e) {
     const p = e.parameter || {};
     if (!authorized_(p.token)) return json_({ ok: false, error: 'unauthorized' });
     if (p.action === 'ping') return json_({ ok: true, time: now_() });
-    if (p.action === 'products') return json_({ ok: true, warehouses: WAREHOUSES, products: readProducts_(), veg: readVeg_() });
+    if (p.action === 'products') return json_({ ok: true, warehouses: WAREHOUSES, products: readProducts_(), veg: readVeg_(), last: readLast_(), notes: readNotes_() });
     if (p.action === 'photos') return json_({ ok: true, photos: readPhotos_() });
     if (p.action === 'state') return json_(Object.assign({ ok: true }, openOrderState_()));
-    if (p.action === 'history') return json_({ ok: true, counts: tail_(SH.COUNTS, 7, 400), orders: tail_(SH.ORDERS, 9, 400), veg: tail_(SH.VEG_ORDERS, 6, 300) });
+    if (p.action === 'history') return json_({ ok: true, counts: tail_(SH.COUNTS, 7, 400), orders: tail_(SH.ORDERS, 9, 800), veg: tail_(SH.VEG_ORDERS, 6, 300) });
     if (p.action === 'track') return json_({ ok: true, rows: tail_(SH.TRACK, 6, 500, true) });
     return json_({ ok: false, error: 'unknown action' });
   } catch (err) {
@@ -106,6 +108,7 @@ function doPost(e) {
     if (body.action === 'submit') return json_(submit_(body));
     if (body.action === 'closeOrder') return json_(closeOrder_(body));
     if (body.action === 'submitVeg') return json_(submitVeg_(body));
+    if (body.action === 'note') return json_(addNote_(body));
     if (body.action === 'photo') return json_(savePhoto_(body));
     if (body.action === 'trackSave') return json_(trackSave_(body));
     return json_({ ok: false, error: 'unknown action' });
@@ -186,6 +189,36 @@ function submitVeg_(body) {
   }
   log_(body.id, 'veg');
   return { ok: true, lines: lines.length };
+}
+
+// ===== ספירה אחרונה לכל מוצר =====
+function readLast_() {
+  const sh = sheet_(SH.COUNTS), last = sh.getLastRow(), out = {};
+  if (last < 2) return out;
+  sh.getRange(2, 1, last - 1, 6).getDisplayValues().forEach(function (r) {
+    out[String(r[2])] = { q: r[4], u: r[5], t: r[0], w: r[1] };
+  });
+  return out;
+}
+
+// ===== הערות למוצר: body { id, sku, name, text } =====
+function addNote_(body) {
+  if (!body.id || !body.sku || !body.text) return { ok: false, error: 'missing data' };
+  if (seen_(body.id)) return { ok: true, duplicate: true };
+  const sh = sheet_(SH.NOTES);
+  sh.getRange('B2:B').setNumberFormat('@');
+  sh.getRange(sh.getLastRow() + 1, 1, 1, 4).setValues([[now_(), String(body.sku), body.name || '', String(body.text)]]);
+  log_(body.id, 'note');
+  return { ok: true };
+}
+
+function readNotes_() {
+  const sh = sheet_(SH.NOTES), last = sh.getLastRow(), out = {};
+  if (last < 2) return out;
+  sh.getRange(2, 1, last - 1, 4).getDisplayValues().forEach(function (r) {
+    const k = String(r[1]); (out[k] = out[k] || []).push([r[0], r[3]]);
+  });
+  return out;
 }
 
 // ===== תמונת מוצר (קטנה, base64) =====
