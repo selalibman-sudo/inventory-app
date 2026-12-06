@@ -31,7 +31,7 @@ const WAREHOUSES = [
 ];
 
 const HEADERS = {
-  PRODUCTS: ['מק"ט', 'שם מוצר', 'מחסן', 'יחידת מפעל (ספירה)', 'יחידת קנייה (הזמנה)', 'קישור תמונה (לא חובה)', 'מלאי בטחון (לעתיד)', 'פעיל (כן/לא)'],
+  PRODUCTS: ['מק"ט', 'שם מוצר', 'מחסן', 'יחידת מפעל (ספירה)', 'יחידת קנייה (הזמנה)', 'קישור תמונה (לא חובה)', 'מלאי בטחון (לעתיד)', 'פעיל (כן/לא)', 'ספק מועדף'],
   COUNTS: ['תאריך ושעה', 'מחסן', 'מק"ט', 'שם מוצר', 'כמות נספרה (יח\' מפעל)', 'יחידה', 'מזהה שליחה'],
   ORDERS: ['תאריך ושעה', 'מזהה הזמנה', 'מק"ט', 'שם מוצר', 'כמות להזמנה (יח\' קנייה)', 'יחידה', 'מחסן מקור', 'סטטוס', 'מזהה שליחה'],
   IMPORT: ['מק"ט', 'כמות'],
@@ -294,13 +294,13 @@ function readProducts_() {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH.PRODUCTS);
   const last = sheet.getLastRow();
   if (last < 2) return [];
-  const vals = sheet.getRange(2, 1, last - 1, 8).getValues();
+  const vals = sheet.getRange(2, 1, last - 1, 9).getValues();
   const out = [];
   vals.forEach(function (r) {
     if (r[0] === '' || String(r[7]).trim() === 'לא') return;
     out.push({
       sku: String(r[0]), name: r[1], warehouse: r[2],
-      countUnit: r[3], buyUnit: r[4], image: r[5] || '', safety: r[6] === '' ? null : r[6]
+      countUnit: r[3], buyUnit: r[4], image: r[5] || '', safety: r[6] === '' ? null : r[6], supplier: String(r[8] || '')
     });
   });
   return out;

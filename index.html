@@ -82,6 +82,7 @@ label.f{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
 .stp input{flex:1;min-width:0;width:auto}
 .stp button{width:44px;height:44px;border-radius:12px;border:0;background:var(--g);color:#fff;font-size:26px;line-height:1;flex:none}
 .stp button.m{background:#fff;color:var(--g);border:1.5px solid var(--g)}
+.nm small.sup{font-size:10px;color:#8a9692;font-weight:400;margin-top:1px}
 .nm small.last{color:var(--g);font-weight:600}
 .ni{font-size:16px}
 .bigph{width:120px;height:120px;border-radius:50%;margin:4px auto 10px;font-size:40px}
@@ -112,7 +113,7 @@ table.h td.q{white-space:nowrap;font-weight:700}
 'use strict';
 const SHEET_ID = '12-6G7XTfOPQuEHMqUQdjmpVi3ensmka0fei2AvALaI8';
 const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbwgSDPtQuM8AjQhui5WIPeWomKpmdA5cXs2Y9-YqVVMpzpL6_UMx8kP35_eSn-WkH0vkg/exec';
-const VER = '1.1';
+const VER = '1.2';
 
 /* ---------- עזרים ---------- */
 const $ = s => document.querySelector(s);
@@ -206,6 +207,10 @@ $('#back').onclick = () => {
   else { nav.wh = null; nav.q = ''; render(); }
 };
 $('#reset').onclick = () => {
+  if (nav.tab === 'veg') {
+    if (!confirm('לאפס את כל כמויות הירקות (כל הספקים)?')) return;
+    vegDraft = {}; ls.set('vegdraft', vegDraft); toast('הכמויות אופסו'); return render();
+  }
   const w = nav.wh; if (!w) return;
   if (!whFilled(w)) return toast('אין כמויות לאיפוס');
   if (!confirm('לאפס את כל הכמויות שנרשמו ב' + w + '?')) return;
@@ -215,7 +220,7 @@ function render() {
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === nav.tab));
   $('#bar').style.display = 'none';
   $('#back').style.display = nav.wh ? 'inline-block' : 'none';
-  $('#reset').style.display = (nav.wh && !nav.sku && nav.tab === 'count') ? 'inline-block' : 'none';
+  $('#reset').style.display = ((nav.wh && !nav.sku && nav.tab === 'count') || (nav.tab === 'veg' && Object.keys(vegDraft).length > 0)) ? 'inline-block' : 'none';
   if (!cfg.token) { nav.tab = 'more'; }
   ({ count: rCount, veg: rVeg, order: rOrder, track: rTrack, more: rMore })[nav.tab]();
 }
@@ -237,6 +242,8 @@ function rCount() {
   document.querySelectorAll('[data-wh]').forEach(b => b.onclick = () => { nav.wh = b.dataset.wh; nav.q = ''; render(); $('#main').scrollTop = 0; });
   document.querySelectorAll('[data-go-veg]').forEach(b => b.onclick = () => setTab('veg'));
 }
+const STEPS = { 'מקפיא בשר': 10 };
+const stepOf = w => STEPS[w] || 1;
 function fmtLast(sku) {
   const l = DATA.last[sku]; if (!l) return '';
   const d = String(l.t || '').slice(0, 10).split('-');
@@ -244,7 +251,7 @@ function fmtLast(sku) {
 }
 function fieldsHtml(p, d) {
   return `<div class="fld c"><b>מלאי</b><input inputmode="decimal" data-f="c" value="${esc(d.c ?? '')}" placeholder="—"><i>${esc(p.countUnit || '')}</i></div>
-    <div class="fld o"><b>להזמנה</b><div class="stp"><button class="m" data-step="-1" type="button">−</button><input inputmode="decimal" data-f="o" value="${esc(d.o ?? '')}" placeholder="—"><button data-step="1" type="button">+</button></div><i>${esc(p.buyUnit || '')}</i></div>`;
+    <div class="fld o"><b>להזמנה</b><div class="stp"><button class="m" data-step="${-stepOf(p.warehouse)}" type="button">${stepOf(p.warehouse) > 1 ? '−' + stepOf(p.warehouse) : '−'}</button><input inputmode="decimal" data-f="o" value="${esc(d.o ?? '')}" placeholder="—"><button data-step="${stepOf(p.warehouse)}" type="button">${stepOf(p.warehouse) > 1 ? '+' + stepOf(p.warehouse) : '+'}</button></div><i>${esc(p.buyUnit || '')}</i></div>`;
 }
 function rowHtml(p) {
   const d = (draft[p.warehouse] || {})[p.sku] || {};
@@ -253,7 +260,7 @@ function rowHtml(p) {
   const last = fmtLast(p.sku), hasN = (DATA.notes[p.sku] || []).length;
   return `<div class="row${filled ? ' filled' : ''}" data-sku="${esc(p.sku)}">
     <div class="rt"><div class="ph" data-photo="${esc(p.sku)}">${img}</div>
-    <div class="nm" data-open="${esc(p.sku)}">${esc(p.name)} ${hasN ? '<span class="ni">📝</span>' : ''}${last ? `<small class="last">${esc(last)}</small>` : ''}</div><span data-open="${esc(p.sku)}" style="color:var(--mut);font-size:20px">‹</span></div>
+    <div class="nm" data-open="${esc(p.sku)}">${esc(p.name)} ${hasN ? '<span class="ni">📝</span>' : ''}${p.supplier ? `<small class="sup">${esc(p.supplier)}</small>` : ''}${last ? `<small class="last">${esc(last)}</small>` : ''}</div><span data-open="${esc(p.sku)}" style="color:var(--mut);font-size:20px">‹</span></div>
     <div class="rf">${fieldsHtml(p, d)}</div>
   </div>`;
 }
@@ -307,7 +314,7 @@ function rProduct() {
   const notes = (DATA.notes[p.sku] || []).slice().reverse();
   $('#main').innerHTML = `<div class="card" data-sku="${esc(p.sku)}">
     <div class="ph bigph" data-photo="${esc(p.sku)}">${PHOTOS[p.sku] ? `<img src="${PHOTOS[p.sku]}" alt="">` : '📷'}</div>
-    <div style="text-align:center;font-weight:700;font-size:18px">${esc(p.name)}</div>
+    <div style="text-align:center;font-weight:700;font-size:18px">${esc(p.name)}</div>${p.supplier ? `<div style="text-align:center;font-size:11px;color:#8a9692">${esc(p.supplier)}</div>` : ''}
     <div class="mut" style="text-align:center;margin:4px 0 12px">${esc(w)}${fmtLast(p.sku) ? ' · ' + esc(fmtLast(p.sku)) : ''}</div>
     <div class="rf">${fieldsHtml(p, d)}</div></div>
     <div class="card"><b>📝 הערות</b>
@@ -393,7 +400,7 @@ function rVeg() {
       const val = vegDraft[vkey(v)] ?? '', q = num(val);
       h += `<div class="vi"><div class="nm">${esc(v.name)}</div><input inputmode="decimal" data-vk="${esc(vkey(v))}" value="${esc(val)}" placeholder="—"><div class="u" data-u="${esc(vkey(v))}">${esc(q === 1 ? v.one : v.many)}</div></div>`;
     });
-    h += `<div class="btns" style="margin-top:10px"><button class="btn sm" data-wa="${esc(s)}">📲 וואטסאפ</button><button class="btn sm sec" data-cp="${esc(s)}">📋 העתק</button></div></div></details>`;
+    h += `<div class="btns" style="margin-top:10px"><button class="btn sm" data-wa="${esc(s)}">📲 וואטסאפ</button><button class="btn sm sec" data-cp="${esc(s)}">📋 העתק</button><button class="btn sm sec" data-rs="${esc(s)}" style="color:var(--red);border-color:var(--red)">🧹 אפס ספק</button></div></div></details>`;
   });
   h += '<button class="btn sec" id="vclear" style="margin-top:6px">🧹 נקה את כל הכמויות</button>';
   $('#main').innerHTML = h;
@@ -402,6 +409,7 @@ function rVeg() {
     const k = e.target.dataset.vk; if (!k) return;
     vegDraft[k] = e.target.value; if (e.target.value === '') delete vegDraft[k];
     ls.set('vegdraft', vegDraft);
+    $('#reset').style.display = Object.keys(vegDraft).length ? 'inline-block' : 'none';
     const v = DATA.veg.find(x => vkey(x) === k), u = m.querySelector(`[data-u="${CSS.escape(k)}"]`);
     if (u && v) u.textContent = num(e.target.value) === 1 ? v.one : v.many;
   };
@@ -409,6 +417,11 @@ function rVeg() {
     const wa = e.target.closest('[data-wa]'), cp = e.target.closest('[data-cp]');
     if (wa) sendVeg(wa.dataset.wa, 'wa');
     if (cp) sendVeg(cp.dataset.cp, 'cp');
+    const rs = e.target.closest('[data-rs]');
+    if (rs && confirm('לאפס את הכמויות של ' + rs.dataset.rs + '?')) {
+      DATA.veg.filter(v => v.supplier === rs.dataset.rs).forEach(v => delete vegDraft[vkey(v)]);
+      ls.set('vegdraft', vegDraft); render();
+    }
   };
   $('#vclear').onclick = () => { if (confirm('לנקות את כל כמויות הירקות?')) { vegDraft = {}; ls.set('vegdraft', vegDraft); render(); } };
 }
