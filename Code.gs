@@ -294,13 +294,13 @@ function readProducts_() {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH.PRODUCTS);
   const last = sheet.getLastRow();
   if (last < 2) return [];
-  const vals = sheet.getRange(2, 1, last - 1, 9).getValues();
+  const vals = sheet.getRange(2, 1, last - 1, 10).getValues();
   const out = [];
   vals.forEach(function (r) {
     if (r[0] === '' || String(r[7]).trim() === 'לא') return;
     out.push({
       sku: String(r[0]), name: r[1], warehouse: r[2],
-      countUnit: r[3], buyUnit: r[4], image: r[5] || '', safety: r[6] === '' ? null : r[6], supplier: String(r[8] || '')
+      countUnit: r[3], buyUnit: r[4], image: r[5] || '', safety: r[6] === '' ? null : r[6], supplier: String(r[8] || ''), shelf: r[9] === '' ? '' : String(r[9])
     });
   });
   return out;
