@@ -82,7 +82,7 @@ label.f{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
 .stp input{flex:1;min-width:0;width:auto}
 .stp button{width:44px;height:44px;border-radius:12px;border:0;background:var(--g);color:#fff;font-size:26px;line-height:1;flex:none}
 .stp button.m{background:#fff;color:var(--g);border:1.5px solid var(--g)}
-.nm small.sup{font-size:10px;color:#6b7a76;font-weight:400;margin-top:1px}
+.nm small.sup{font-size:9px;color:#6b7a76;font-weight:400;margin-top:1px}
 .nm small.sup b{font-weight:700;color:#4a5a56}
 .nm small.last{color:var(--g);font-weight:600}
 .ni{font-size:16px}
@@ -129,7 +129,7 @@ table.h td.q{white-space:nowrap;font-weight:700}
 'use strict';
 const SHEET_ID = '12-6G7XTfOPQuEHMqUQdjmpVi3ensmka0fei2AvALaI8';
 const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbwgSDPtQuM8AjQhui5WIPeWomKpmdA5cXs2Y9-YqVVMpzpL6_UMx8kP35_eSn-WkH0vkg/exec';
-const VER = '1.4';
+const VER = '1.5';
 
 /* ---------- עזרים ---------- */
 const $ = s => document.querySelector(s);
@@ -275,7 +275,7 @@ function rowHtml(p) {
   const filled = (d.c !== '' && d.c != null) || (d.o !== '' && d.o != null);
   const last = fmtLast(p.sku), hasN = (DATA.notes[p.sku] || []).length;
   return `<div class="row${filled ? ' filled' : ''}" data-sku="${esc(p.sku)}">
-    <div class="nm" data-open="${esc(p.sku)}">${esc(p.name)} ${hasN ? '<span class="ni">📝</span>' : ''}${(p.shelf || p.supplier) ? `<small class="sup">${p.shelf ? '<b>מדף ' + esc(p.shelf) + '</b>' : ''}${p.shelf && p.supplier ? ' · ' : ''}${esc(p.supplier || '')}</small>` : ''}${last ? `<small class="last">${esc(last)}</small>` : ''}</div>
+    <div class="nm" data-open="${esc(p.sku)}">${esc(p.name)} ${hasN ? '<span class="ni">📝</span>' : ''}${(p.shelf || p.supplier) ? `<small class="sup">${p.shelf ? '<b>(מדף ' + esc(p.shelf) + ')</b>' : ''}${p.shelf && p.supplier ? ' ' : ''}${esc(p.supplier || '')}</small>` : ''}${last ? `<small class="last">${esc(last)}</small>` : ''}</div>
     <div class="rf">${fieldsHtml(p, d)}</div>
   </div>`;
 }
