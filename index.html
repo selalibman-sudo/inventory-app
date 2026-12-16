@@ -109,6 +109,11 @@ table.h td.q{white-space:nowrap;font-weight:700}
 .vi .stp button{width:36px;height:38px;font-size:22px;border-radius:10px}
 .vi .stp input{width:52px;flex:none}
 .vi .u{width:80px}
+
+.dragging{position:relative;z-index:30;box-shadow:0 8px 22px rgba(0,0,0,.28)!important;background:#fffbe6!important;opacity:.95;transition:none}
+.dropb{box-shadow:0 -4px 0 var(--g)}.dropa{box-shadow:0 4px 0 var(--g)}
+.row .nm,.vi .nm{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.hint{font-size:11px;color:var(--mut);margin:0 2px 8px}
 </style>
 </head>
 <body>
@@ -129,7 +134,7 @@ table.h td.q{white-space:nowrap;font-weight:700}
 'use strict';
 const SHEET_ID = '12-6G7XTfOPQuEHMqUQdjmpVi3ensmka0fei2AvALaI8';
 const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbwgSDPtQuM8AjQhui5WIPeWomKpmdA5cXs2Y9-YqVVMpzpL6_UMx8kP35_eSn-WkH0vkg/exec';
-const VER = '1.5';
+const VER = '1.6';
 
 /* ---------- עזרים ---------- */
 const $ = s => document.querySelector(s);
@@ -155,7 +160,7 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 /* ---------- מצב ---------- */
 let cfg = ls.get('cfg', { url: DEFAULT_URL, token: '' });
 if (!cfg.url) cfg.url = DEFAULT_URL;
-let DATA = { warehouses: [], products: [], veg: [], last: {}, notes: {} };
+let DATA = { warehouses: [], products: [], veg: [], last: {}, notes: {}, order: {} };
 let PHOTOS = {};
 let draft = ls.get('draft', {});        // {warehouse:{sku:{c,o}}}
 let vegDraft = ls.get('vegdraft', {});  // {"ספק|פריט": qty}
@@ -193,7 +198,7 @@ setInterval(flush, 30000);
 
 /* ---------- טעינת נתונים ---------- */
 async function loadCached() {
-  const p = await idb.get('products'); if (p) DATA = Object.assign({ last: {}, notes: {} }, p);
+  const p = await idb.get('products'); if (p) DATA = Object.assign({ last: {}, notes: {}, order: {} }, p);
   const ph = await idb.get('photos'); if (ph) PHOTOS = ph;
 }
 async function refreshProducts(silent) {
@@ -201,7 +206,8 @@ async function refreshProducts(silent) {
   try {
     const r = await apiGet('products');
     if (!r.ok) { if (!silent) toast('שגיאה: ' + r.error); return false; }
-    DATA = { warehouses: r.warehouses, products: r.products, veg: r.veg || [], last: r.last || {}, notes: r.notes || {} };
+    DATA = { warehouses: r.warehouses, products: r.products, veg: r.veg || [], last: r.last || {}, notes: r.notes || {}, order: r.order || {} };
+    outbox.filter(o => o.action === 'saveOrder').forEach(o => { DATA.order[o.scope] = o.keys; });
     await idb.set('products', DATA);
     if (!silent) toast('רשימת המוצרים עודכנה (' + DATA.products.length + ')');
     return true;
@@ -242,7 +248,56 @@ function render() {
 }
 
 /* ---------- ספירה והזמנה לפי מחסן ---------- */
-function whProducts(w) { return DATA.products.filter(p => p.warehouse === w); }
+function ordered(list, scope, keyFn) {
+  const o = (DATA.order || {})[scope]; if (!o || !o.length) return list;
+  const ix = {}; o.forEach((k, i) => ix[k] = i);
+  return list.map((x, i) => ({ x, i, p: ix[keyFn(x)] === undefined ? 1e9 + i : ix[keyFn(x)] })).sort((a, b) => a.p - b.p).map(z => z.x);
+}
+function saveOrder(scope, keys) {
+  DATA.order = DATA.order || {}; DATA.order[scope] = keys; idb.set('products', DATA);
+  outbox = outbox.filter(o => !(o.action === 'saveOrder' && o.scope === scope)); ls.set('outbox', outbox);
+  queue({ action: 'saveOrder', scope, keys });
+}
+let noClickUntil = 0;
+function makeSortable(container, sel, onDone) {
+  const main = $('#main'); let item = null, timer = null, active = false, sx = 0, sy = 0, sScroll = 0, curY = 0, target = null, after = false, iv = null;
+  const clearMarks = () => container.querySelectorAll('.dropb,.dropa').forEach(x => x.classList.remove('dropb', 'dropa'));
+  const update = () => {
+    const dy = (curY - sy) + (main.scrollTop - sScroll); item.style.transform = `translateY(${dy}px)`;
+    const sibs = [...container.querySelectorAll(sel)].filter(x => x !== item); clearMarks(); target = null;
+    for (const sb of sibs) { const r = sb.getBoundingClientRect(); if (curY < r.top + r.height / 2) { target = sb; after = false; break; } }
+    if (!target && sibs.length) { target = sibs[sibs.length - 1]; after = true; }
+    if (target) target.classList.add(after ? 'dropa' : 'dropb');
+  };
+  const end = () => {
+    clearTimeout(timer); timer = null; clearInterval(iv); iv = null;
+    if (active && item) {
+      item.classList.remove('dragging'); item.style.transform = ''; clearMarks();
+      if (target) { if (after) target.after(item); else container.insertBefore(item, target); onDone(); }
+      noClickUntil = Date.now() + 500;
+    }
+    active = false; item = null; target = null;
+  };
+  container.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || e.target.closest('input,button,textarea,select,a,[data-photo]')) return;
+    const it = e.target.closest(sel); if (!it || !container.contains(it)) return;
+    item = it; const t = e.touches[0]; sx = t.clientX; sy = t.clientY; curY = sy; sScroll = main.scrollTop;
+    timer = setTimeout(() => {
+      if (!item) return; active = true; item.classList.add('dragging'); if (navigator.vibrate) navigator.vibrate(30);
+      iv = setInterval(() => {
+        const r = main.getBoundingClientRect(); if (curY < r.top + 70) main.scrollTop -= 12; else if (curY > r.bottom - 70) main.scrollTop += 12; update();
+      }, 30);
+    }, 450);
+  }, { passive: true });
+  container.addEventListener('touchmove', e => {
+    const t = e.touches[0];
+    if (!active) { if (item && (Math.abs(t.clientY - sy) > 8 || Math.abs(t.clientX - sx) > 8)) { clearTimeout(timer); item = null; } return; }
+    e.preventDefault(); curY = t.clientY; update();
+  }, { passive: false });
+  container.addEventListener('touchend', end); container.addEventListener('touchcancel', end);
+  container.addEventListener('click', e => { if (Date.now() < noClickUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
+}
+function whProducts(w) { return ordered(DATA.products.filter(p => p.warehouse === w), 'wh|' + w, p => p.sku); }
 function whFilled(w) { const d = draft[w] || {}; return Object.keys(d).filter(k => (d[k].c !== '' && d[k].c != null) || (d[k].o !== '' && d[k].o != null)).length; }
 function rCount() {
   if (nav.wh) return rWarehouse();
@@ -305,7 +360,7 @@ function rWarehouse() {
   if (nav.sku) return rProduct();
   const w = nav.wh;
   $('#title').textContent = w;
-  $('#main').innerHTML = `<div class="search"><input id="q" type="search" placeholder="🔍 חיפוש מוצר…" value="${esc(nav.q)}"></div><div id="list"></div>`;
+  $('#main').innerHTML = `<div class="search"><input id="q" type="search" placeholder="🔍 חיפוש מוצר…" value="${esc(nav.q)}"></div><div class="hint">לחיצה ארוכה על שם מוצר וגרירה – משנה את הסדר</div><div id="list"></div>`;
   const fill = () => {
     const q = nav.q.trim().toLowerCase();
     const items = whProducts(w).filter(p => !q || String(p.name).toLowerCase().includes(q));
@@ -315,6 +370,7 @@ function rWarehouse() {
   $('#q').oninput = e => { nav.q = e.target.value; fill(); };
   const list = $('#list');
   bindInputs(list, w);
+  makeSortable(list, '.row', () => { if (!nav.q.trim()) saveOrder('wh|' + w, [...list.querySelectorAll('.row')].map(r => r.dataset.sku)); });
   list.addEventListener('click', e => {
     const o = e.target.closest('[data-open]');
     if (o) { nav.scroll = $('#main').scrollTop; nav.sku = o.dataset.open; render(); $('#main').scrollTop = 0; }
@@ -394,8 +450,9 @@ $('#file').onchange = async e => {
 
 /* ---------- ירקות ---------- */
 function vkey(v) { return v.supplier + '|' + v.name; }
+function vegItems(s) { return ordered(DATA.veg.filter(v => v.supplier === s), 'veg|' + s, v => v.name); }
 function vegLines(supplier) {
-  return DATA.veg.filter(v => v.supplier === supplier).map(v => ({ v, q: num(vegDraft[vkey(v)]) })).filter(x => x.q && x.q > 0)
+  return vegItems(supplier).map(v => ({ v, q: num(vegDraft[vkey(v)]) })).filter(x => x.q && x.q > 0)
     .map(x => ({ supplier, name: x.v.name, qty: x.q, unit: x.q === 1 ? x.v.one : x.v.many }));
 }
 function vegText(supplier) {
@@ -407,11 +464,11 @@ function rVeg() {
   $('#title').textContent = 'הזמנת ירקות';
   if (!DATA.veg.length) { $('#main').innerHTML = '<div class="empty">אין רשימת ירקות. היכנס ל"עוד" ← "רענן מוצרים".</div>'; return; }
   const sups = [...new Set(DATA.veg.map(v => v.supplier))];
-  let h = '<div class="mut" style="margin:0 2px 8px">מלא כמויות ואז לחץ על שליחה לכל ספק. הכמויות נשמרות אוטומטית.</div>';
+  let h = '<div class="mut" style="margin:0 2px 8px">מלא כמויות ואז לחץ על שליחה לכל ספק. הכמויות נשמרות אוטומטית.</div><div class="hint">לחיצה ארוכה על שם פריט וגרירה – משנה את הסדר</div>';
   sups.forEach(s => {
     const n = vegLines(s).length;
     h += `<details class="card" ${n ? 'open' : ''}><summary><span>${esc(s)}</span><span>${n ? `<span class="badge">${n}</span>` : ''}</span></summary><div data-sup="${esc(s)}">`;
-    DATA.veg.filter(v => v.supplier === s).forEach(v => {
+    vegItems(s).forEach(v => {
       const val = vegDraft[vkey(v)] ?? '', q = num(val);
       h += `<div class="vi"><div class="nm">${esc(v.name)}</div><div class="stp"><button class="m" data-vstep="-1" data-k="${esc(vkey(v))}" type="button">−</button><input inputmode="decimal" data-vk="${esc(vkey(v))}" value="${esc(val)}" placeholder="—"><button data-vstep="1" data-k="${esc(vkey(v))}" type="button">+</button></div><div class="u" data-u="${esc(vkey(v))}">${esc(q === 1 ? v.one : v.many)}</div></div>`;
     });
@@ -444,6 +501,9 @@ function rVeg() {
       ls.set('vegdraft', vegDraft); render();
     }
   };
+  m.querySelectorAll('[data-sup]').forEach(c => makeSortable(c, '.vi', () => {
+    const s = c.dataset.sup; saveOrder('veg|' + s, [...c.querySelectorAll('.vi input[data-vk]')].map(i => i.dataset.vk.split('|').slice(1).join('|')));
+  }));
   $('#vclear').onclick = () => { if (confirm('לנקות את כל כמויות הירקות?')) { vegDraft = {}; ls.set('vegdraft', vegDraft); render(); } };
 }
 async function sendVeg(s, mode) {

@@ -22,7 +22,8 @@ const SH = {
   VEG: 'ירקות',
   VEG_ORDERS: 'הזמנות_ירקות',
   PHOTOS: 'תמונות',
-  NOTES: 'הערות'
+  NOTES: 'הערות',
+  ORDER: 'סדר_תצוגה'
 };
 
 const WAREHOUSES = [
@@ -40,7 +41,8 @@ const HEADERS = {
   VEG: ['ספק', 'פריט', 'יחידה (יחיד)', 'יחידה (רבים)'],
   VEG_ORDERS: ['תאריך ושעה', 'ספק', 'פריט', 'כמות', 'יחידה', 'מזהה שליחה'],
   PHOTOS: ['מק"ט', 'תמונה (base64)', 'עודכן'],
-  NOTES: ['תאריך ושעה', 'מק"ט', 'שם מוצר', 'הערה']
+  NOTES: ['תאריך ושעה', 'מק"ט', 'שם מוצר', 'הערה'],
+  ORDER: ['תחום', 'סדר (JSON)', 'עודכן']
 };
 
 // ===== הקמה (מריצים פעם אחת) =====
@@ -86,7 +88,7 @@ function doGet(e) {
     const p = e.parameter || {};
     if (!authorized_(p.token)) return json_({ ok: false, error: 'unauthorized' });
     if (p.action === 'ping') return json_({ ok: true, time: now_() });
-    if (p.action === 'products') return json_({ ok: true, warehouses: WAREHOUSES, products: readProducts_(), veg: readVeg_(), last: readLast_(), notes: readNotes_() });
+    if (p.action === 'products') return json_({ ok: true, warehouses: WAREHOUSES, products: readProducts_(), veg: readVeg_(), last: readLast_(), notes: readNotes_(), order: readOrder_() });
     if (p.action === 'photos') return json_({ ok: true, photos: readPhotos_() });
     if (p.action === 'state') return json_(Object.assign({ ok: true }, openOrderState_()));
     if (p.action === 'history') return json_({ ok: true, counts: tail_(SH.COUNTS, 7, 400), orders: tail_(SH.ORDERS, 9, 800), veg: tail_(SH.VEG_ORDERS, 6, 300) });
@@ -108,6 +110,7 @@ function doPost(e) {
     if (body.action === 'submit') return json_(submit_(body));
     if (body.action === 'closeOrder') return json_(closeOrder_(body));
     if (body.action === 'submitVeg') return json_(submitVeg_(body));
+    if (body.action === 'saveOrder') return json_(saveOrder_(body));
     if (body.action === 'note') return json_(addNote_(body));
     if (body.action === 'photo') return json_(savePhoto_(body));
     if (body.action === 'trackSave') return json_(trackSave_(body));
@@ -189,6 +192,28 @@ function submitVeg_(body) {
   }
   log_(body.id, 'veg');
   return { ok: true, lines: lines.length };
+}
+
+// ===== סדר תצוגה מותאם (גרירה באפליקציה): body { scope, keys:[...] } =====
+function saveOrder_(body) {
+  if (!body.scope || !body.keys) return { ok: false, error: 'missing data' };
+  const json = JSON.stringify(body.keys);
+  if (json.length > 45000) return { ok: false, error: 'order too long' };
+  const sh = sheet_(SH.ORDER);
+  sh.getRange('B2:B').setNumberFormat('@');
+  const f = sh.createTextFinder(String(body.scope)).matchEntireCell(true).findNext();
+  const row = f && f.getColumn() === 1 ? f.getRow() : sh.getLastRow() + 1;
+  sh.getRange(row, 1, 1, 3).setValues([[String(body.scope), json, now_()]]);
+  return { ok: true };
+}
+
+function readOrder_() {
+  const sh = sheet_(SH.ORDER), last = sh.getLastRow(), out = {};
+  if (last < 2) return out;
+  sh.getRange(2, 1, last - 1, 2).getValues().forEach(function (r) {
+    try { if (r[0] !== '') out[String(r[0])] = JSON.parse(r[1]); } catch (e) {}
+  });
+  return out;
 }
 
 // ===== ספירה אחרונה לכל מוצר =====
