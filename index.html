@@ -20,7 +20,7 @@ body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
 #top h1{font-size:18px;margin:0;flex:1;font-weight:700}
 #top button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:10px;padding:7px 12px;font-size:15px}
 #sync{font-size:12px;background:var(--amb);padding:3px 8px;border-radius:10px;display:none}
-#main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 12px 90px}
+#main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 12px calc(160px + env(safe-area-inset-bottom))}
 #nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--bd);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:5}
 #nav button{flex:1;border:0;background:none;padding:8px 0 7px;font-size:11px;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:2px}
 #nav button span{font-size:22px;line-height:1}
@@ -134,7 +134,7 @@ table.h td.q{white-space:nowrap;font-weight:700}
 'use strict';
 const SHEET_ID = '12-6G7XTfOPQuEHMqUQdjmpVi3ensmka0fei2AvALaI8';
 const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbwgSDPtQuM8AjQhui5WIPeWomKpmdA5cXs2Y9-YqVVMpzpL6_UMx8kP35_eSn-WkH0vkg/exec';
-const VER = '1.6';
+const VER = '1.7';
 
 /* ---------- עזרים ---------- */
 const $ = s => document.querySelector(s);
